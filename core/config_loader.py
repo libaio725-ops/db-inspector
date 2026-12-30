@@ -93,6 +93,15 @@ def load_instances(path: Path) -> list[Instance]:
                 )
             )
 
+        known_inst_keys = {
+            "id", "engine", "version", "role", "semi_sync", "env", "biz",
+            "host", "port", "prom_mysql_instance", "prom_instance", "prom_node_instance",
+            "data_mount", "user", "credential_ref", "connect_timeout",
+            "read_timeout", "pmm_service_name", "silences",
+        }
+        extra_inst = {k: v for k, v in item.items() if k not in known_inst_keys}
+        prom_inst_lbl = item.get("prom_mysql_instance") or item.get("prom_instance") or f"{item['host']}:9104"
+
         instances.append(
             Instance(
                 id=inst_id,
@@ -104,9 +113,7 @@ def load_instances(path: Path) -> list[Instance]:
                 biz=str(item.get("biz", "")).strip(),
                 host=str(item["host"]).strip(),
                 port=int(item.get("port", 3306)),
-                prom_mysql_instance=str(
-                    item.get("prom_mysql_instance", f"{item['host']}:9104")
-                ).strip(),
+                prom_mysql_instance=str(prom_inst_lbl).strip(),
                 prom_node_instance=str(
                     item.get("prom_node_instance", f"{item['host']}:9100")
                 ).strip(),
@@ -119,6 +126,7 @@ def load_instances(path: Path) -> list[Instance]:
                 read_timeout=int(item.get("read_timeout", defaults.get("read_timeout", 5))),
                 pmm_service_name=str(item.get("pmm_service_name", "")).strip(),
                 silences=silences,
+                extra=extra_inst,
             )
         )
     return instances
@@ -130,6 +138,10 @@ def load_sync_links(path: Path, valid_instance_ids: set[str]) -> list[SyncLink]:
     data = _load_yaml_file(path)
     links: list[SyncLink] = []
     seen_ids: set[str] = set()
+    known_link_keys = {
+        "id", "type", "source_id", "target_id", "channel",
+        "max_lag_p1_sec", "max_lag_p0_sec", "heartbeat_table",
+    }
 
     for item in data.get("sync_links") or []:
         link_id = str(item["id"]).strip()
@@ -143,6 +155,8 @@ def load_sync_links(path: Path, valid_instance_ids: set[str]) -> list[SyncLink]:
             raise ValueError(f"sync_link '{link_id}' references unknown source_id '{source_id}'")
         if target_id not in valid_instance_ids:
             raise ValueError(f"sync_link '{link_id}' references unknown target_id '{target_id}'")
+
+        extra_link = {k: v for k, v in item.items() if k not in known_link_keys}
 
         links.append(
             SyncLink(
@@ -158,6 +172,7 @@ def load_sync_links(path: Path, valid_instance_ids: set[str]) -> list[SyncLink]:
                     float(item["max_lag_p0_sec"]) if item.get("max_lag_p0_sec") is not None else None
                 ),
                 heartbeat_table=str(item.get("heartbeat_table", "")).strip(),
+                extra=extra_link,
             )
         )
     return links

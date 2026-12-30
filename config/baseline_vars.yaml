@@ -36,3 +36,19 @@ by_role:
     super_read_only:
       expected: "ON"
       reason: "防止从库误写"
+
+by_engine:
+  tidb:
+    tidb_mem_quota_query:
+      min: 268435456
+      reason: "单 SQL 内存配额不宜过小以免频繁 OOM"
+    tidb_gc_life_time:
+      in: ["10m0s", "10m", "1h0m0s", "24h0m0s"]
+      reason: "GC 保留窗口基线"
+  oracle:
+    open_cursors:
+      min: 300
+      reason: "避免 ORA-01000 游标耗尽"
+    undo_retention:
+      min: 900
+      reason: "降低 ORA-01555 快照过旧风险"

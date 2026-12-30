@@ -88,6 +88,13 @@ def compute_report_url(report: EvaluationReport, settings: dict[str, Any]) -> st
     return f"{base_url}/{compute_report_rel_path(report)}"
 
 
+def _report_title(instances_by_id: dict[str, Instance], report: EvaluationReport) -> str:
+    engines = {inst.engine for inst in instances_by_id.values()} | {f.engine for f in report.findings}
+    if engines and engines != {"mysql"}:
+        return "异构数据库每日巡检摘要"
+    return "MySQL 每日巡检摘要"
+
+
 def render_markdown_summary(
     report: EvaluationReport,
     instances_by_id: dict[str, Instance],
@@ -96,11 +103,19 @@ def render_markdown_summary(
     report_cfg = settings.get("report") or {}
     max_p1 = int(report_cfg.get("max_p1_in_chat", 20))
     recon_total = len(report.reconciliation.missing_in_prom) + len(report.reconciliation.ghost_in_prom)
+    title = _report_title(instances_by_id, report)
+
+    engine_counts: dict[str, int] = {}
+    for inst in instances_by_id.values():
+        engine_counts[inst.engine] = engine_counts.get(inst.engine, 0) + 1
+    engine_suffix = ""
+    if len(engine_counts) > 1 or (engine_counts and "mysql" not in engine_counts):
+        engine_suffix = "（" + " / ".join(f"{k}:{v}" for k, v in sorted(engine_counts.items())) + "）"
 
     lines: list[str] = [
-        f"### MySQL 每日巡检摘要（{report.started_at.strftime('%Y-%m-%d %H:%M')}）",
+        f"### {title}（{report.started_at.strftime('%Y-%m-%d %H:%M')}）",
         (
-            f"- **总览**：纳管 `{report.total_instances}` | 正常 `{report.healthy_count}` | "
+            f"- **总览**：纳管 `{report.total_instances}`{engine_suffix} | 正常 `{report.healthy_count}` | "
             f"**P0 异常 `{report.p0_count}`** | **P1 风险 `{report.p1_count}`** | "
             f"豁免 `{report.silenced_count}` | 资产对账异常 `{recon_total}`"
         ),
@@ -202,12 +217,15 @@ def write_html_report(
         for f in report.findings
     ]
     biz_list = sorted({f.biz for f in report.findings if f.biz})
+    engine_list = sorted({f.engine for f in report.findings if f.engine})
     duration_sec = max(0.0, (report.finished_at - report.started_at).total_seconds())
 
     html = template.render(
         report=report,
+        report_title=_report_title(instances_by_id, report),
         finding_rows=finding_rows,
         biz_list=biz_list,
+        engine_list=engine_list,
         duration_sec=duration_sec,
         category_labels=CATEGORY_LABELS,
         recon_total=len(report.reconciliation.missing_in_prom) + len(report.reconciliation.ghost_in_prom),

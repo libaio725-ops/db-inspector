@@ -24,3 +24,21 @@ scrape_configs:
     static_configs:
       - targets:
           - node-exporter:9100
+
+  - job_name: tidb
+    static_configs:
+      - targets:
+          - dbi-tidb:10080
+
+  - job_name: oracle
+    static_configs:
+      - targets:
+          - dbi-oracle-exp:9161
+
+  - job_name: rds-emu
+    static_configs:
+      - targets:
+          - 172.18.0.1:19200
+    relabel_configs:
+      - target_label: instance
+        replacement: "rds-emu:9104"

@@ -10,9 +10,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from collectors.direct_mysql import DirectMySQLCollector
 from collectors.mysql_autoinc import MySQLAutoIncCollector
-from collectors.prom_mysql import PromMySQLCollector
+from collectors.registry import build_collectors
 from core.config_loader import load_all_configs
 from core.evaluator import evaluate_inspection
 from core.heartbeat import write_heartbeat
@@ -25,7 +24,7 @@ from core.store import BaseOpsStore, MemoryOpsStore, MySQLOpsStore
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Automated daily database inspection engine (Phase 1: MySQL MVP)."
+        description="Automated daily heterogeneous database inspection engine."
     )
     parser.add_argument(
         "--config-dir",
@@ -68,6 +67,12 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Use built-in mock Prometheus, Direct MySQL, and historical snapshot data.",
     )
     parser.add_argument(
+        "--engine",
+        type=str,
+        default="",
+        help="Filter target instances by comma-separated engines (e.g. mysql,tidb,oracle,rds_mysql).",
+    )
+    parser.add_argument(
         "--biz",
         type=str,
         default="",
@@ -82,7 +87,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--skip-direct",
         action="store_true",
-        help="Skip Channel B direct read-only MySQL checks.",
+        help="Skip Channel B direct read-only database checks.",
     )
     parser.add_argument(
         "--output-dir",
@@ -106,9 +111,13 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _filter_instances(all_instances, biz: str, only_id: str):
+def _filter_instances(all_instances, biz: str, only_id: str, engine: str = ""):
     targets = list(all_instances)
     is_partial = False
+    if engine.strip():
+        wanted_engines = {item.strip() for item in engine.split(",") if item.strip()}
+        targets = [i for i in targets if i.engine in wanted_engines]
+        is_partial = True
     if biz.strip():
         biz_val = biz.strip()
         targets = [i for i in targets if i.biz == biz_val]
@@ -144,7 +153,9 @@ def run(argv: list[str] | None = None) -> int:
         config_dir=args.config_dir,
         settings_path=args.settings,
     )
-    target_instances, is_partial = _filter_instances(all_instances, args.biz, args.only_id)
+    target_instances, is_partial = _filter_instances(
+        all_instances, args.biz, args.only_id, engine=args.engine
+    )
 
     context = InspectContext(
         run_id=run_id,
@@ -167,16 +178,15 @@ def run(argv: list[str] | None = None) -> int:
         )
         context.raw_findings.extend(autoinc_collector.collect(context))
     else:
-        # Channel A: batch Prometheus Instant Queries + asset reconciliation
-        prom_collector = PromMySQLCollector(client=MockPrometheusClient() if args.mock else None)
-        context.raw_findings.extend(prom_collector.collect(context))
-
-        # Channel B: concurrent least-privilege direct MySQL checks
-        if not args.skip_direct:
-            direct_collector = DirectMySQLCollector(
-                fetcher=mock_direct_fetcher if args.mock else None
-            )
-            context.raw_findings.extend(direct_collector.collect(context))
+        collectors = build_collectors(
+            context,
+            skip_direct=args.skip_direct,
+            prom_client=MockPrometheusClient() if args.mock else None,
+            direct_mysql_fetcher=mock_direct_fetcher if args.mock else None,
+            include_sync_links=not args.mock,
+        )
+        for collector in collectors:
+            context.raw_findings.extend(collector.collect(context))
 
         # Phase 2: on-demand PMM 3 QAN reconciliation, safety guard & slow SQL enrichment
         if not args.mock:

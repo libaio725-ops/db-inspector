@@ -8,20 +8,21 @@
 
 - 📐 [一期架构设计方案（MySQL MVP · 复用现有 Prometheus）](docs/design/v1-mysql-mvp.md)
 - 📐 [二期设计方案（核心 MySQL 按需接入 PMM 3 QAN）](docs/design/v2-pmm3-qan.md)
+- 📐 [三期设计方案（异构数据库与跨引擎同步链路扩展）](docs/design/v3-heterogeneous-and-synclinks.md)
 
 ## 核心设计特点
 
 1. **复用现有监控底座，避免重复建设**：一期通道 A（~85%）直接批量调用现有 Prometheus（`mysqld_exporter` + `node_exporter`）Instant Query，零 Agent 改造；PMM 3 按需作为核心库 QAN 诊断工具解耦接入。
 2. **最小权限与 MySQL 5.7 生产安全保护**：通道 B 只读直连仅需 `PROCESS` + `REPLICATION CLIENT`（严禁 `SELECT ON *.*`），且避免在 5.7 高占比环境高频扫描 `information_schema.TABLES`。
-3. **面向二期异构扩展的数据模型**：从第一天起拆分 `instances.yaml` 与 `sync_links.yaml`，平滑兼容后续跨引擎同步链路（Drainer / OGG / DTS）。
-4. **可追溯、可观测的运维闭环**：历史快照与参数 Diff 落入内部运维 MySQL；群聊仅推 P0/P1 收敛摘要与内网 HTML 完整报告链接；内置巡检死信探活指标防漏跑。
+3. **面向异构扩展的插件化架构**：拆分 `instances.yaml` 与 `sync_links.yaml`，通过 `collectors/registry.py` 统一调度 MySQL / TiDB / Oracle / RDS 与 Drainer / OGG / DTS 同步链路。
+4. **可追溯、可观测的运维闭环**：历史快照、参数 Diff 与连续未恢复计数落入内部运维 MySQL；群聊仅推 P0/P1 收敛摘要与 Nginx HTML 完整报告链接；内置巡检死信探活指标防漏跑。
 
 ## 迭代路线
 
 - [x] **Phase 0**：架构评审与一期 MVP 设计定稿（[设计文档](docs/design/v1-mysql-mvp.md)）
 - [x] **Phase 1**：MySQL 每日巡检 MVP 代码落地（Prometheus 批量采集 + 只读轻量直连 + 运维 MySQL 基线 + 群推送、Nginx HTML 归档、连续未恢复追踪与 5.7 安全离线自增扫描）
 - [x] **Phase 2**：核心 MySQL 按需接入 PMM 3（QAN）并与巡检报告联动（[设计文档](docs/design/v2-pmm3-qan.md)）
-- [ ] **Phase 3**：扩展 TiDB / Oracle / 云上 RDS 与 Drainer / OGG / DTS 同步链路插件
+- [x] **Phase 3**：扩展 TiDB / Oracle / 云上 RDS 与 Drainer / OGG / DTS 同步链路插件（[设计文档](docs/design/v3-heterogeneous-and-synclinks.md)）
 
 ## 快速开始
 
@@ -39,6 +40,12 @@ python3 -m venv .venv
 
 # 局部业务线筛选 + 仅通道 A 验证
 .venv/bin/python inspect_run.py --dry-run --mock --biz order --skip-direct
+
+# 按引擎筛选巡检（mysql,tidb,oracle,rds_mysql）
+.venv/bin/python inspect_run.py --engine tidb,oracle --config-dir deploy/testbed/config --dry-run
+
+# 每周离线自增水位巡检（强制跳过 MySQL 5.7 主库）
+.venv/bin/python inspect_run.py --mode weekly-autoinc --dry-run
 ```
 
 ### 2. 切换至内网试点环境

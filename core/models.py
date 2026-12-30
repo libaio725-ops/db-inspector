@@ -14,6 +14,7 @@ CATEGORY_LABELS: dict[str, str] = {
     "disk": "容量趋势",
     "conn": "连接健康",
     "repl": "复制健康",
+    "sync": "同步链路",
     "innodb": "InnoDB",
     "slow": "慢查询趋势",
     "host": "主机资源",
@@ -50,6 +51,7 @@ class Instance:
     read_timeout: int = 5
     pmm_service_name: str = ""
     silences: list[SilenceRule] = field(default_factory=list)
+    extra: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class SyncLink:
     max_lag_p1_sec: float | None = None
     max_lag_p0_sec: float | None = None
     heartbeat_table: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MySQL 每日巡检报告 · {{ report.run_id }}</title>
+  <title>{{ report_title }} · {{ report.run_id }}</title>
   <style>
     :root {
       --bg: #f4f6f9;
@@ -118,7 +118,7 @@
 <body>
   <div class="container">
     <header class="header">
-      <h1>MySQL 每日自动化巡检报告</h1>
+      <h1>{{ report_title }}</h1>
       <div class="meta">
         批次 <code>{{ report.run_id }}</code> ·
         {{ report.started_at.strftime('%Y-%m-%d %H:%M:%S') }} ·
@@ -170,6 +170,17 @@
             {% endfor %}
           </select>
         </label>
+        {% if engine_list|length > 1 %}
+        <label style="font-size:13px; color:var(--muted); margin-left:8px;">
+          引擎/链路：
+          <select id="engineFilter">
+            <option value="ALL">全部引擎</option>
+            {% for e in engine_list %}
+            <option value="{{ e }}">{{ e }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        {% endif %}
       </div>
 
       {% if finding_rows %}
@@ -177,7 +188,8 @@
         <thead>
           <tr>
             <th>级别</th>
-            <th>实例</th>
+            <th>引擎</th>
+            <th>实例/链路</th>
             <th>业务</th>
             <th>类别</th>
             <th>规则</th>
@@ -191,6 +203,7 @@
           <tr
             data-sev="{{ 'SILENCED' if f.silenced else f.severity }}"
             data-biz="{{ f.biz }}"
+            data-engine="{{ f.engine }}"
           >
             <td>
               {% if f.silenced %}
@@ -203,6 +216,7 @@
               <span class="badge info">{{ f.severity }}</span>
               {% endif %}
             </td>
+            <td><span class="badge info">{{ f.engine }}</span></td>
             <td><code>{{ f.instance_id }}</code></td>
             <td>{{ f.biz or '-' }}</td>
             <td>{{ row.category_label }}</td>
@@ -373,17 +387,21 @@
     (function () {
       var activeSev = "ALL";
       var bizSelect = document.getElementById("bizFilter");
+      var engSelect = document.getElementById("engineFilter");
       var buttons = document.querySelectorAll(".filters .btn");
       var rows = document.querySelectorAll("#findingsTable tbody tr");
 
       function applyFilters() {
         var bizVal = bizSelect ? bizSelect.value : "ALL";
+        var engVal = engSelect ? engSelect.value : "ALL";
         rows.forEach(function (tr) {
           var rowSev = tr.getAttribute("data-sev");
           var rowBiz = tr.getAttribute("data-biz");
+          var rowEng = tr.getAttribute("data-engine");
           var sevOk = activeSev === "ALL" || rowSev === activeSev;
           var bizOk = bizVal === "ALL" || rowBiz === bizVal;
-          tr.style.display = sevOk && bizOk ? "" : "none";
+          var engOk = engVal === "ALL" || rowEng === engVal;
+          tr.style.display = sevOk && bizOk && engOk ? "" : "none";
         });
       }
 
@@ -398,6 +416,9 @@
 
       if (bizSelect) {
         bizSelect.addEventListener("change", applyFilters);
+      }
+      if (engSelect) {
+        engSelect.addEventListener("change", applyFilters);
       }
     })();
   </script>

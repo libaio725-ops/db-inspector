@@ -61,13 +61,21 @@ def check_param_baseline(
     snapshot: ParamSnapshot,
     baseline_cfg: dict[str, Any],
 ) -> list[Finding]:
-    """Validate instance global variables against baseline_vars.yaml."""
+    """Validate instance global variables against baseline_vars.yaml (engine-aware)."""
     params = _normalize_params(snapshot.params)
     rules: dict[str, dict[str, Any]] = {}
-    rules.update(baseline_cfg.get("global") or {})
-    by_role = baseline_cfg.get("by_role") or {}
-    if inst.role in by_role and isinstance(by_role[inst.role], dict):
-        rules.update(by_role[inst.role])
+    if inst.engine in ("mysql", "rds_mysql"):
+        rules.update(baseline_cfg.get("global") or {})
+        by_role = baseline_cfg.get("by_role") or {}
+        if inst.role in by_role and isinstance(by_role[inst.role], dict):
+            rules.update(by_role[inst.role])
+        if inst.engine == "rds_mysql":
+            rules.pop("super_read_only", None)
+    else:
+        by_engine = baseline_cfg.get("by_engine") or {}
+        engine_rules = by_engine.get(inst.engine) or {}
+        if isinstance(engine_rules, dict):
+            rules.update(engine_rules)
 
     findings: list[Finding] = []
     for var_name, rule in sorted(rules.items()):
