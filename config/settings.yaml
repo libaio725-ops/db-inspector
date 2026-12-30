@@ -1,0 +1,39 @@
+# Global runtime settings for db-inspector.
+# Local overrides can be placed in config/settings.local.yaml (gitignored).
+
+prometheus:
+  base_url: "${PROMETHEUS_URL:-http://127.0.0.1:9090}"
+  timeout_sec: 10
+  bearer_token_ref: "env:PROMETHEUS_BEARER_TOKEN"
+
+ops_db:
+  enabled: true
+  host: "${OPS_DB_HOST:-127.0.0.1}"
+  port: 3306
+  user: "${OPS_DB_USER:-db_inspector}"
+  password_ref: "env:OPS_DB_PASSWORD"
+  database: "${OPS_DB_NAME:-db_inspector}"
+  connect_timeout: 3
+
+direct_check:
+  max_workers: 16
+  long_trx_p1_sec: 600
+  long_trx_p0_sec: 3600
+  always_fetch_replica_status: true
+
+report:
+  output_dir: "reports"
+  base_url: "${REPORT_BASE_URL:-http://db-ops.internal/reports}"
+  pmm_base_url: "${PMM_BASE_URL:-https://pmm.internal}"
+  max_p1_in_chat: 20
+
+notify:
+  enabled: false
+  provider: "wecom" # wecom | dingtalk | feishu | generic
+  webhook_url_ref: "env:NOTIFY_WEBHOOK_URL"
+  timeout_sec: 10
+
+heartbeat:
+  enabled: false
+  textfile_path: "/var/lib/node_exporter/textfile_collector/db_inspector.prom"
+  pushgateway_url: "${PUSHGATEWAY_URL:-}"

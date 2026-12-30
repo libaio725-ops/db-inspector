@@ -1,0 +1,18 @@
+sync_links:
+  - id: link-order-57
+    type: mysql_repl
+    source_id: order-mysql57-m
+    target_id: order-mysql57-r1
+    channel: ""
+    max_lag_p1_sec: 30
+    max_lag_p0_sec: 300
+    heartbeat_table: ""
+
+  - id: link-pay-80
+    type: mysql_repl
+    source_id: pay-mysql80-m
+    target_id: pay-mysql80-r1
+    channel: ""
+    max_lag_p1_sec: 15
+    max_lag_p0_sec: 120
+    heartbeat_table: ""

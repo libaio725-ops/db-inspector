@@ -1,0 +1,38 @@
+# Critical MySQL global parameter baseline (5.7 / 8.0 / 8.4 compatible).
+# Note: read_only mismatch is checked exclusively by role_drift to avoid duplicate alerts.
+# Override with config/baseline_vars.local.yaml (gitignored) if needed.
+
+global:
+  sync_binlog:
+    expected: "1"
+    reason: "防宕机丢 binlog"
+  innodb_flush_log_at_trx_commit:
+    expected: "1"
+    reason: "防宕机丢事务"
+  binlog_format:
+    expected: "ROW"
+    reason: "保证复制一致性"
+  gtid_mode:
+    expected: "ON"
+    reason: "便于拓扑切换与校验"
+  enforce_gtid_consistency:
+    expected: "ON"
+    reason: "GTID 一致性约束"
+  max_connections:
+    min: 500
+    reason: "避免连接打满"
+  long_query_time:
+    max: 2.0
+    reason: "避免慢查询阈值过高掩盖问题"
+  innodb_lock_wait_timeout:
+    max: 120
+    reason: "避免锁等待堆积过久"
+  transaction_isolation:
+    in: ["REPEATABLE-READ", "READ-COMMITTED"]
+    reason: "隔离级别基线（兼容 5.7 tx_isolation）"
+
+by_role:
+  replica:
+    super_read_only:
+      expected: "ON"
+      reason: "防止从库误写"

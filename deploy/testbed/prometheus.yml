@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 2s
+  evaluation_interval: 2s
+
+scrape_configs:
+  - job_name: mysql
+    static_configs:
+      - targets:
+          - exp-mysql57-m:9104
+          - exp-mysql57-r1:9104
+          - exp-mysql80-m:9104
+          - exp-mysql80-r1:9104
+          - exp-mysql84:9104
+
+  - job_name: mysql-ghost
+    static_configs:
+      - targets:
+          - exp-mysql80-m:9104
+    relabel_configs:
+      - target_label: instance
+        replacement: "10.99.99.99:9104"
+
+  - job_name: node
+    static_configs:
+      - targets:
+          - node-exporter:9100

@@ -1,0 +1,134 @@
+# Sample MySQL instance inventory (single source of truth).
+# Override with config/instances.local.yaml (gitignored) for real environments.
+
+defaults:
+  user: "db_inspect"
+  connect_timeout: 3
+  read_timeout: 5
+  data_mount: "/data"
+  credential_ref: "env:DB_INSPECT_DEFAULT_PWD"
+
+instances:
+  - id: order-mysql-01-m
+    engine: mysql
+    version: "5.7"
+    role: primary
+    semi_sync: true
+    env: prod
+    biz: order
+    host: 10.10.1.11
+    port: 3306
+    prom_mysql_instance: "10.10.1.11:9104"
+    prom_node_instance: "10.10.1.11:9100"
+    data_mount: "/data/mysql"
+    credential_ref: "env:DB_INSPECT_ORDER_PWD"
+    pmm_service_name: ""
+    silences:
+      - rule: "aborted_connects_12h"
+        reason: "大促压测客户端重连已知抖动"
+        expires_at: "2027-01-15"
+
+  - id: order-mysql-01-r1
+    engine: mysql
+    version: "5.7"
+    role: replica
+    semi_sync: false
+    env: prod
+    biz: order
+    host: 10.10.1.12
+    port: 3306
+    prom_mysql_instance: "10.10.1.12:9104"
+    prom_node_instance: "10.10.1.12:9100"
+    credential_ref: "env:DB_INSPECT_ORDER_PWD"
+    pmm_service_name: ""
+    silences: []
+
+  - id: pay-mysql-02-m
+    engine: mysql
+    version: "8.0"
+    role: primary
+    semi_sync: true
+    env: prod
+    biz: pay
+    host: 10.10.2.11
+    port: 3306
+    prom_mysql_instance: "10.10.2.11:9104"
+    prom_node_instance: "10.10.2.11:9100"
+    credential_ref: "env:DB_INSPECT_PAY_PWD"
+    pmm_service_name: "pay-mysql-02-m"
+    silences: []
+
+  - id: pay-mysql-02-r1
+    engine: mysql
+    version: "8.0"
+    role: replica
+    semi_sync: false
+    env: prod
+    biz: pay
+    host: 10.10.2.12
+    port: 3306
+    prom_mysql_instance: "10.10.2.12:9104"
+    prom_node_instance: "10.10.2.12:9100"
+    credential_ref: "env:DB_INSPECT_PAY_PWD"
+    pmm_service_name: ""
+    silences: []
+
+  - id: crm-mysql-04-m
+    engine: mysql
+    version: "8.0"
+    role: primary
+    semi_sync: false
+    env: prod
+    biz: crm
+    host: 10.10.4.11
+    port: 3306
+    prom_mysql_instance: "10.10.4.11:9104"
+    prom_node_instance: "10.10.4.11:9100"
+    credential_ref: "env:DB_INSPECT_DEFAULT_PWD"
+    pmm_service_name: "crm-mysql-04-m"
+    silences: []
+
+  - id: user-mysql-03-m
+    engine: mysql
+    version: "5.7"
+    role: primary
+    semi_sync: false
+    env: prod
+    biz: user
+    host: 10.10.3.11
+    port: 3306
+    prom_mysql_instance: "10.10.3.11:9104"
+    prom_node_instance: "10.10.3.11:9100"
+    credential_ref: "env:DB_INSPECT_DEFAULT_PWD"
+    pmm_service_name: ""
+    silences: []
+
+  - id: erp-mysql-01-m
+    engine: mysql
+    version: "5.7"
+    role: primary
+    semi_sync: false
+    env: prod
+    biz: erp
+    host: 10.10.5.11
+    port: 3306
+    prom_mysql_instance: "10.10.5.11:9104"
+    prom_node_instance: "10.10.5.11:9100"
+    credential_ref: "env:DB_INSPECT_DEFAULT_PWD"
+    pmm_service_name: ""
+    silences: []
+
+  - id: wms-mysql-05-r1
+    engine: mysql
+    version: "8.0"
+    role: replica
+    semi_sync: false
+    env: prod
+    biz: wms
+    host: 10.10.6.12
+    port: 3306
+    prom_mysql_instance: "10.10.6.12:9104"
+    prom_node_instance: "10.10.6.12:9100"
+    credential_ref: "env:DB_INSPECT_DEFAULT_PWD"
+    pmm_service_name: ""
+    silences: []

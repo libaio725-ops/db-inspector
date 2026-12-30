@@ -1,0 +1,36 @@
+prometheus:
+  base_url: "http://127.0.0.1:19090"
+  timeout_sec: 10
+  bearer_token_ref: ""
+
+ops_db:
+  enabled: true
+  host: "127.0.0.1"
+  port: 13308
+  user: "db_inspector_ops"
+  password_ref: "env:TESTBED_OPS_PWD"
+  database: "db_inspector"
+  connect_timeout: 5
+
+direct_check:
+  max_workers: 8
+  long_trx_p1_sec: 8
+  long_trx_p0_sec: 3600
+  always_fetch_replica_status: true
+
+report:
+  output_dir: "reports"
+  base_url: "http://127.0.0.1:18080/reports"
+  pmm_base_url: "https://pmm.internal"
+  max_p1_in_chat: 20
+
+notify:
+  enabled: false
+  provider: "wecom"
+  webhook_url_ref: ""
+  timeout_sec: 10
+
+heartbeat:
+  enabled: true
+  textfile_path: "reports/testbed_heartbeat.prom"
+  pushgateway_url: ""

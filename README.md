@@ -18,6 +18,44 @@
 ## 迭代路线
 
 - [x] **Phase 0**：架构评审与一期 MVP 设计定稿（[设计文档](docs/design/v1-mysql-mvp.md)）
-- [ ] **Phase 1**：MySQL 每日巡检 MVP 代码落地（Prometheus 批量采集 + 只读轻量直连 + 运维 MySQL 基线 + 群推送与 HTML 归档）
+- [x] **Phase 1**：MySQL 每日巡检 MVP 代码落地（Prometheus 批量采集 + 只读轻量直连 + 运维 MySQL 基线 + 群推送、Nginx HTML 归档、连续未恢复追踪与 5.7 安全离线自增扫描）
 - [ ] **Phase 2**：核心 MySQL 按需接入 PMM 3（QAN）并与巡检报告联动
 - [ ] **Phase 3**：扩展 TiDB / Oracle / 云上 RDS 与 Drainer / OGG / DTS 同步链路插件
+
+## 快速开始
+
+### 1. 本地环境安装与 Mock 干跑演示
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 运行单元与端到端测试
+.venv/bin/pytest -v
+
+# 使用内置 Mock 数据干跑，输出群聊收敛摘要并在 reports/ 生成 HTML 报告
+.venv/bin/python inspect_run.py --dry-run --mock
+
+# 局部业务线筛选 + 仅通道 A 验证
+.venv/bin/python inspect_run.py --dry-run --mock --biz order --skip-direct
+```
+
+### 2. 切换至内网试点环境
+
+1. **初始化运维库与最小权限账号**：参考 [sql/schema.sql](sql/schema.sql) 在内部运维 MySQL 建库建表，并在目标 MySQL 创建仅含 `PROCESS, REPLICATION CLIENT` 权限的 `db_inspect` 账号（严禁 `SELECT ON *.*`）。
+2. **创建本地覆盖配置（已被 `.gitignore` 忽略）**：
+   - `config/settings.local.yaml`：配置内网 Prometheus 地址、运维 MySQL、报告 URL、通知渠道（`wecom` / `dingtalk` / `feishu` / `generic`）与心跳 `.prom` 路径。
+   - `config/instances.local.yaml` / `config/sync_links.local.yaml`：录入 15～20 套试点库与复制链路。
+   - `config/rules.local.yaml`（按需）：根据内网 `mysqld_exporter` 实际指标前缀微调 PromQL。
+3. **注入凭据环境变量并试点运行**：
+   ```bash
+   export PROMETHEUS_URL="http://prometheus.internal:9090"
+   export OPS_DB_HOST="ops-mysql.internal"
+   export OPS_DB_PASSWORD="..."
+   export DB_INSPECT_DEFAULT_PWD="..."
+   export NOTIFY_WEBHOOK_URL="..."
+
+   # 先干跑确认输出无误，再去掉 --dry-run 启用落库、推送与心跳
+   .venv/bin/python inspect_run.py --dry-run
+   ```
+

@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MySQL 每日巡检报告 · {{ report.run_id }}</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #1e293b;
+      --muted: #64748b;
+      --p0: #dc2626;
+      --p0-bg: #fef2f2;
+      --p1: #d97706;
+      --p1-bg: #fffbeb;
+      --ok: #059669;
+      --ok-bg: #ecfdf5;
+      --info: #2563eb;
+      --info-bg: #eff6ff;
+      --silenced: #64748b;
+      --silenced-bg: #f1f5f9;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
+    .header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+      gap: 12px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 14px;
+    }
+    .header h1 { margin: 0; font-size: 22px; font-weight: 700; }
+    .header .meta { font-size: 13px; color: var(--muted); }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px; margin-bottom: 20px;
+    }
+    .kpi-card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .kpi-card .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .kpi-card .val { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .kpi-card.p0 .val { color: var(--p0); }
+    .kpi-card.p1 .val { color: var(--p1); }
+    .kpi-card.ok .val { color: var(--ok); }
+    .kpi-card.recon .val { color: var(--info); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 18px 20px; margin-bottom: 18px;
+    }
+    .card h2 { margin: 0 0 12px; font-size: 16px; font-weight: 600; }
+    .filters {
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px;
+    }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface); color: var(--text);
+      padding: 5px 12px; border-radius: 999px; font-size: 13px; cursor: pointer;
+    }
+    .btn.active { background: var(--text); color: #fff; border-color: var(--text); }
+    select {
+      border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px;
+      font-size: 13px; background: var(--surface); color: var(--text);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left; padding: 10px 10px; border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { background: #f8fafc; color: var(--muted); font-weight: 600; white-space: nowrap; }
+    code {
+      background: #f1f5f9; padding: 1px 5px; border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+    }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; white-space: nowrap;
+    }
+    .badge.p0 { background: var(--p0-bg); color: var(--p0); }
+    .badge.p1 { background: var(--p1-bg); color: var(--p1); }
+    .badge.info { background: var(--info-bg); color: var(--info); }
+    .badge.silenced { background: var(--silenced-bg); color: var(--silenced); }
+    .qan-link {
+      display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 4px;
+      background: var(--info-bg); color: var(--info); text-decoration: none;
+      font-size: 12px; font-weight: 500;
+    }
+    .qan-link:hover { text-decoration: underline; }
+    details.inline-detail { margin-top: 6px; }
+    details.inline-detail summary {
+      cursor: pointer; color: var(--info); font-size: 12px; user-select: none;
+    }
+    pre.detail-pre {
+      margin: 6px 0 0; padding: 8px 10px; background: #0f172a; color: #e2e8f0;
+      border-radius: 6px; overflow-x: auto; font-size: 12px; white-space: pre-wrap; word-break: break-all;
+    }
+    .recon-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px;
+    }
+    .recon-box {
+      border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; background: #f8fafc;
+    }
+    .recon-box h3 { margin: 0 0 8px; font-size: 14px; }
+    .empty { color: var(--muted); font-size: 13px; margin: 0; }
+    .pill-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    .pill-list li code { background: #fff; border: 1px solid var(--border); }
+    .sub-table { margin-top: 6px; font-size: 12px; border: 1px solid var(--border); }
+    .sub-table th, .sub-table td { padding: 5px 8px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>MySQL 每日自动化巡检报告</h1>
+      <div class="meta">
+        批次 <code>{{ report.run_id }}</code> ·
+        {{ report.started_at.strftime('%Y-%m-%d %H:%M:%S') }} ·
+        耗时 {{ '%.2f'|format(duration_sec) }}s
+        {% if report.is_partial_filter %}· <strong>局部筛选运行（跳过幽灵实例对账）</strong>{% endif %}
+      </div>
+    </header>
+
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="label">纳管实例</div>
+        <div class="val">{{ report.total_instances }}</div>
+      </div>
+      <div class="kpi-card ok">
+        <div class="label">健康实例</div>
+        <div class="val">{{ report.healthy_count }}</div>
+      </div>
+      <div class="kpi-card p0">
+        <div class="label">P0 异常</div>
+        <div class="val">{{ report.p0_count }}</div>
+      </div>
+      <div class="kpi-card p1">
+        <div class="label">P1 风险</div>
+        <div class="val">{{ report.p1_count }}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="label">已豁免项</div>
+        <div class="val">{{ report.silenced_count }}</div>
+      </div>
+      <div class="kpi-card recon">
+        <div class="label">资产对账异常</div>
+        <div class="val">{{ recon_total }}</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>巡检发现明细（共 {{ finding_rows|length }} 条）</h2>
+      <div class="filters">
+        <button class="btn active" data-sev="ALL">全部</button>
+        <button class="btn" data-sev="P0">P0</button>
+        <button class="btn" data-sev="P1">P1</button>
+        <button class="btn" data-sev="SILENCED">已豁免</button>
+        <label style="font-size:13px; color:var(--muted); margin-left:8px;">
+          业务线：
+          <select id="bizFilter">
+            <option value="ALL">全部业务</option>
+            {% for b in biz_list %}
+            <option value="{{ b }}">{{ b }}</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+
+      {% if finding_rows %}
+      <table id="findingsTable">
+        <thead>
+          <tr>
+            <th>级别</th>
+            <th>实例</th>
+            <th>业务</th>
+            <th>类别</th>
+            <th>规则</th>
+            <th>通道</th>
+            <th>摘要与详情</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in finding_rows %}
+          {% set f = row.finding %}
+          <tr
+            data-sev="{{ 'SILENCED' if f.silenced else f.severity }}"
+            data-biz="{{ f.biz }}"
+          >
+            <td>
+              {% if f.silenced %}
+              <span class="badge silenced">已豁免 ({{ f.severity }})</span>
+              {% elif f.severity == 'P0' %}
+              <span class="badge p0">P0</span>
+              {% elif f.severity == 'P1' %}
+              <span class="badge p1">P1</span>
+              {% else %}
+              <span class="badge info">{{ f.severity }}</span>
+              {% endif %}
+            </td>
+            <td><code>{{ f.instance_id }}</code></td>
+            <td>{{ f.biz or '-' }}</td>
+            <td>{{ row.category_label }}</td>
+            <td><code>{{ f.rule_name }}</code></td>
+            <td>{{ f.source }}</td>
+            <td>
+              <div>
+                {{ f.summary }}
+                {% if f.details.get('consecutive_runs', 0) >= 2 %}
+                <span class="badge p1" style="margin-left:6px;">连续 {{ f.details.consecutive_runs }} 次未恢复</span>
+                {% endif %}
+                {% if row.qan_url %}
+                <a class="qan-link" href="{{ row.qan_url }}" target="_blank" rel="noopener noreferrer">查看 PMM QAN ↗</a>
+                {% endif %}
+              </div>
+              {% if f.silenced and f.silence_reason %}
+              <div style="font-size:12px; color:var(--muted); margin-top:2px;">豁免原因：{{ f.silence_reason }}</div>
+              {% endif %}
+
+              {% if f.details.get('transactions') %}
+              <details class="inline-detail" open>
+                <summary>展开长事务明细（{{ f.details.transactions|length }}）</summary>
+                <table class="sub-table">
+                  <thead>
+                    <tr>
+                      <th>trx_id</th>
+                      <th>持续(s)</th>
+                      <th>锁行/改行</th>
+                      <th>来源</th>
+                      <th>DB</th>
+                      <th>SQL 片段</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for trx in f.details.transactions %}
+                    <tr>
+                      <td><code>{{ trx.trx_id }}</code></td>
+                      <td>{{ trx.duration_sec }}</td>
+                      <td>{{ trx.trx_rows_locked }} / {{ trx.trx_rows_modified }}</td>
+                      <td>{{ trx.user or '?' }}@{{ trx.host or '?' }}</td>
+                      <td>{{ trx.db or '-' }}</td>
+                      <td><code>{{ trx.query_snippet or '' }}</code></td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </details>
+              {% endif %}
+
+              {% if f.details.get('diffs') %}
+              <details class="inline-detail" open>
+                <summary>展开参数变更 Diff（{{ f.details.diffs|length }}）</summary>
+                <table class="sub-table">
+                  <thead>
+                    <tr><th>参数名</th><th>上次值</th><th>当前值</th></tr>
+                  </thead>
+                  <tbody>
+                    {% for d in f.details.diffs %}
+                    <tr>
+                      <td><code>{{ d.name }}</code></td>
+                      <td><code>{{ d.old_val if d.old_val is not none else '(无)' }}</code></td>
+                      <td><code>{{ d.new_val if d.new_val is not none else '(无)' }}</code></td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </details>
+              {% endif %}
+
+              {% if f.details.get('last_io_error') or f.details.get('last_sql_error') %}
+              <details class="inline-detail" open>
+                <summary>展开复制报错文本</summary>
+                <pre class="detail-pre">{% if f.details.get('last_io_error') %}Last_IO_Error: {{ f.details.last_io_error }}
+{% endif %}{% if f.details.get('last_sql_error') %}Last_SQL_Error: {{ f.details.last_sql_error }}{% endif %}</pre>
+              </details>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p class="empty">本次巡检无异常发现。</p>
+      {% endif %}
+    </section>
+
+    <section class="card">
+      <h2>资产与监控双向对账</h2>
+      <div class="recon-grid">
+        <div class="recon-box">
+          <h3>漏加监控（YAML 有、Prometheus 无）· {{ report.reconciliation.missing_in_prom|length }}</h3>
+          {% if report.reconciliation.missing_in_prom %}
+          <ul class="pill-list">
+            {% for inst_id in report.reconciliation.missing_in_prom %}
+            <li><code>{{ inst_id }}</code></li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="empty">无漏加监控实例</p>
+          {% endif %}
+        </div>
+        <div class="recon-box">
+          <h3>幽灵实例（Prometheus 有、YAML 无）· {{ report.reconciliation.ghost_in_prom|length }}</h3>
+          {% if report.reconciliation.ghost_in_prom %}
+          <ul class="pill-list">
+            {% for label in report.reconciliation.ghost_in_prom %}
+            <li><code>{{ label }}</code></li>
+            {% endfor %}
+          </ul>
+          {% else %}
+          <p class="empty">无幽灵实例</p>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
+    {% if report.expired_silences %}
+    <section class="card">
+      <h2>已过期白名单审计（未生效，需确认是否续期或清理）</h2>
+      <table>
+        <thead>
+          <tr><th>实例</th><th>规则</th><th>过期日期</th><th>原原因</th></tr>
+        </thead>
+        <tbody>
+          {% for inst_id, s in report.expired_silences %}
+          <tr>
+            <td><code>{{ inst_id }}</code></td>
+            <td><code>{{ s.rule }}</code></td>
+            <td>{{ s.expires_at.isoformat() }}</td>
+            <td>{{ s.reason }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% endif %}
+  </div>
+
+  <script>
+    (function () {
+      var activeSev = "ALL";
+      var bizSelect = document.getElementById("bizFilter");
+      var buttons = document.querySelectorAll(".filters .btn");
+      var rows = document.querySelectorAll("#findingsTable tbody tr");
+
+      function applyFilters() {
+        var bizVal = bizSelect ? bizSelect.value : "ALL";
+        rows.forEach(function (tr) {
+          var rowSev = tr.getAttribute("data-sev");
+          var rowBiz = tr.getAttribute("data-biz");
+          var sevOk = activeSev === "ALL" || rowSev === activeSev;
+          var bizOk = bizVal === "ALL" || rowBiz === bizVal;
+          tr.style.display = sevOk && bizOk ? "" : "none";
+        });
+      }
+
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          buttons.forEach(function (b) { b.classList.remove("active"); });
+          btn.classList.add("active");
+          activeSev = btn.getAttribute("data-sev");
+          applyFilters();
+        });
+      });
+
+      if (bizSelect) {
+        bizSelect.addEventListener("change", applyFilters);
+      }
+    })();
+  </script>
+</body>
+</html>

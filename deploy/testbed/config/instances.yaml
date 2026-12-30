@@ -1,0 +1,93 @@
+defaults:
+  user: "db_inspect"
+  connect_timeout: 3
+  read_timeout: 5
+  data_mount: "/data"
+  credential_ref: "env:TESTBED_INSPECT_PWD"
+
+instances:
+  - id: order-mysql57-m
+    engine: mysql
+    version: "5.7"
+    role: primary
+    semi_sync: false
+    env: testbed
+    biz: order
+    host: 127.0.0.1
+    port: 13306
+    prom_mysql_instance: "exp-mysql57-m:9104"
+    prom_node_instance: "node-exporter:9100"
+    data_mount: "/data"
+    pmm_service_name: "order-mysql57-m"
+    silences: []
+
+  - id: order-mysql57-r1
+    engine: mysql
+    version: "5.7"
+    role: replica
+    semi_sync: false
+    env: testbed
+    biz: order
+    host: 127.0.0.1
+    port: 13307
+    prom_mysql_instance: "exp-mysql57-r1:9104"
+    prom_node_instance: "node-exporter:9100"
+    data_mount: "/data"
+    silences: []
+
+  - id: pay-mysql80-m
+    engine: mysql
+    version: "8.0"
+    role: primary
+    semi_sync: false
+    env: testbed
+    biz: pay
+    host: 127.0.0.1
+    port: 13308
+    prom_mysql_instance: "exp-mysql80-m:9104"
+    prom_node_instance: "node-exporter:9100"
+    data_mount: "/data"
+    pmm_service_name: "pay-mysql80-m"
+    silences: []
+
+  - id: pay-mysql80-r1
+    engine: mysql
+    version: "8.0"
+    role: replica
+    semi_sync: false
+    env: testbed
+    biz: pay
+    host: 127.0.0.1
+    port: 13309
+    prom_mysql_instance: "exp-mysql80-r1:9104"
+    prom_node_instance: "node-exporter:9100"
+    data_mount: "/data"
+    silences: []
+
+  - id: billing-mysql84-r1
+    engine: mysql
+    version: "8.4"
+    role: replica
+    semi_sync: false
+    env: testbed
+    biz: billing
+    host: 127.0.0.1
+    port: 13310
+    prom_mysql_instance: "exp-mysql84:9104"
+    prom_node_instance: "node-exporter:9100"
+    data_mount: "/data"
+    silences: []
+
+  - id: wms-mysql57-unmonitored
+    engine: mysql
+    version: "5.7"
+    role: replica
+    semi_sync: false
+    env: testbed
+    biz: wms
+    host: 127.0.0.1
+    port: 13307
+    prom_mysql_instance: "exp-wms-missing:9104"
+    prom_node_instance: "node-exporter:9100"
+    data_mount: "/data"
+    silences: []

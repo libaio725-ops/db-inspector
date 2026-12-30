@@ -1,0 +1,22 @@
+# Decoupled replication / sync link topology.
+# Ready for Phase 3 extensions: drainer / ogg / dts.
+# Override with config/sync_links.local.yaml (gitignored) for real environments.
+
+sync_links:
+  - id: link-order-01-repl
+    type: mysql_repl
+    source_id: order-mysql-01-m
+    target_id: order-mysql-01-r1
+    channel: ""
+    max_lag_p1_sec: 30
+    max_lag_p0_sec: 300
+    heartbeat_table: ""
+
+  - id: link-pay-02-repl
+    type: mysql_repl
+    source_id: pay-mysql-02-m
+    target_id: pay-mysql-02-r1
+    channel: ""
+    max_lag_p1_sec: 15
+    max_lag_p0_sec: 120
+    heartbeat_table: ""

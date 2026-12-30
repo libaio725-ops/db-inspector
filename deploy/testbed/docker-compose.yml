@@ -1,0 +1,246 @@
+services:
+  mysql57-primary:
+    image: mirror.gcr.io/library/mysql:5.7
+    container_name: dbi-mysql57-primary
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPass123!
+    ports:
+      - "127.0.0.1:13306:3306"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    command:
+      - "--server-id=571"
+      - "--log-bin=mysql-bin"
+      - "--binlog-format=ROW"
+      - "--gtid-mode=ON"
+      - "--enforce-gtid-consistency=ON"
+      - "--log-slave-updates=ON"
+      - "--sync-binlog=1"
+      - "--innodb-flush-log-at-trx-commit=1"
+      - "--max-connections=600"
+      - "--innodb-buffer-pool-size=64M"
+      - "--performance-schema=ON"
+    networks:
+      - dbi-net
+
+  mysql57-replica:
+    image: mirror.gcr.io/library/mysql:5.7
+    container_name: dbi-mysql57-replica
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPass123!
+    ports:
+      - "127.0.0.1:13307:3306"
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+    command:
+      - "--server-id=572"
+      - "--log-bin=mysql-bin"
+      - "--binlog-format=ROW"
+      - "--gtid-mode=ON"
+      - "--enforce-gtid-consistency=ON"
+      - "--log-slave-updates=ON"
+      - "--sync-binlog=1"
+      - "--innodb-flush-log-at-trx-commit=1"
+      - "--max-connections=600"
+      - "--innodb-buffer-pool-size=64M"
+      - "--performance-schema=ON"
+    networks:
+      - dbi-net
+
+  mysql80-primary:
+    image: mirror.gcr.io/library/mysql:8.0
+    container_name: dbi-mysql80-primary
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPass123!
+    ports:
+      - "127.0.0.1:13308:3306"
+    command:
+      - "--server-id=801"
+      - "--log-bin=mysql-bin"
+      - "--binlog-format=ROW"
+      - "--gtid-mode=ON"
+      - "--enforce-gtid-consistency=ON"
+      - "--sync-binlog=1"
+      - "--innodb-flush-log-at-trx-commit=1"
+      - "--max-connections=600"
+      - "--innodb-buffer-pool-size=64M"
+      - "--performance-schema=ON"
+    networks:
+      - dbi-net
+
+  mysql80-replica:
+    image: mirror.gcr.io/library/mysql:8.0
+    container_name: dbi-mysql80-replica
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPass123!
+    ports:
+      - "127.0.0.1:13309:3306"
+    command:
+      - "--server-id=802"
+      - "--log-bin=mysql-bin"
+      - "--binlog-format=ROW"
+      - "--gtid-mode=ON"
+      - "--enforce-gtid-consistency=ON"
+      - "--sync-binlog=1"
+      - "--innodb-flush-log-at-trx-commit=1"
+      - "--max-connections=600"
+      - "--innodb-buffer-pool-size=64M"
+      - "--performance-schema=ON"
+    networks:
+      - dbi-net
+
+  mysql84-replica:
+    image: mirror.gcr.io/library/mysql:8.4
+    container_name: dbi-mysql84-replica
+    environment:
+      MYSQL_ROOT_PASSWORD: RootPass123!
+    ports:
+      - "127.0.0.1:13310:3306"
+    command:
+      - "--server-id=841"
+      - "--log-bin=mysql-bin"
+      - "--binlog-format=ROW"
+      - "--gtid-mode=ON"
+      - "--enforce-gtid-consistency=ON"
+      - "--sync-binlog=1"
+      - "--innodb-flush-log-at-trx-commit=1"
+      - "--max-connections=600"
+      - "--innodb-buffer-pool-size=64M"
+      - "--performance-schema=ON"
+      - "--mysql-native-password=ON"
+    networks:
+      - dbi-net
+
+  exp-mysql57-m:
+    image: quay.io/prometheus/mysqld-exporter:v0.15.1
+    container_name: dbi-exp-mysql57-m
+    ports:
+      - "127.0.0.1:19104:9104"
+    volumes:
+      - ./exporter/mysql57-m.cnf:/etc/mysqld_exporter/my.cnf:ro
+    command:
+      - "--config.my-cnf=/etc/mysqld_exporter/my.cnf"
+      - "--collect.info_schema.innodb_metrics"
+      - "--collect.slave_status"
+      - "--collect.global_status"
+      - "--collect.global_variables"
+    depends_on:
+      - mysql57-primary
+    networks:
+      - dbi-net
+
+  exp-mysql57-r1:
+    image: quay.io/prometheus/mysqld-exporter:v0.15.1
+    container_name: dbi-exp-mysql57-r1
+    ports:
+      - "127.0.0.1:19105:9104"
+    volumes:
+      - ./exporter/mysql57-r1.cnf:/etc/mysqld_exporter/my.cnf:ro
+    command:
+      - "--config.my-cnf=/etc/mysqld_exporter/my.cnf"
+      - "--collect.info_schema.innodb_metrics"
+      - "--collect.slave_status"
+      - "--collect.global_status"
+      - "--collect.global_variables"
+    depends_on:
+      - mysql57-replica
+    networks:
+      - dbi-net
+
+  exp-mysql80-m:
+    image: quay.io/prometheus/mysqld-exporter:v0.15.1
+    container_name: dbi-exp-mysql80-m
+    ports:
+      - "127.0.0.1:19106:9104"
+    volumes:
+      - ./exporter/mysql80-m.cnf:/etc/mysqld_exporter/my.cnf:ro
+    command:
+      - "--config.my-cnf=/etc/mysqld_exporter/my.cnf"
+      - "--collect.info_schema.innodb_metrics"
+      - "--collect.slave_status"
+      - "--collect.global_status"
+      - "--collect.global_variables"
+    depends_on:
+      - mysql80-primary
+    networks:
+      - dbi-net
+
+  exp-mysql80-r1:
+    image: quay.io/prometheus/mysqld-exporter:v0.15.1
+    container_name: dbi-exp-mysql80-r1
+    ports:
+      - "127.0.0.1:19107:9104"
+    volumes:
+      - ./exporter/mysql80-r1.cnf:/etc/mysqld_exporter/my.cnf:ro
+    command:
+      - "--config.my-cnf=/etc/mysqld_exporter/my.cnf"
+      - "--collect.info_schema.innodb_metrics"
+      - "--collect.slave_status"
+      - "--collect.global_status"
+      - "--collect.global_variables"
+    depends_on:
+      - mysql80-replica
+    networks:
+      - dbi-net
+
+  exp-mysql84:
+    image: quay.io/prometheus/mysqld-exporter:v0.15.1
+    container_name: dbi-exp-mysql84
+    ports:
+      - "127.0.0.1:19108:9104"
+    volumes:
+      - ./exporter/mysql84.cnf:/etc/mysqld_exporter/my.cnf:ro
+    command:
+      - "--config.my-cnf=/etc/mysqld_exporter/my.cnf"
+      - "--collect.info_schema.innodb_metrics"
+      - "--collect.global_status"
+      - "--collect.global_variables"
+    depends_on:
+      - mysql84-replica
+    networks:
+      - dbi-net
+
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.8.2
+    container_name: dbi-node-exporter
+    ports:
+      - "127.0.0.1:19100:9100"
+    volumes:
+      - /overlay:/data:ro
+    networks:
+      - dbi-net
+
+  nginx-reports:
+    image: mirror.gcr.io/library/nginx:alpine
+    container_name: dbi-nginx-reports
+    ports:
+      - "127.0.0.1:18080:80"
+    volumes:
+      - ../../reports:/usr/share/nginx/html/reports:ro
+    networks:
+      - dbi-net
+
+  prometheus:
+    image: quay.io/prometheus/prometheus:v2.53.0
+    container_name: dbi-prometheus
+    ports:
+      - "127.0.0.1:19090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - exp-mysql57-m
+      - exp-mysql57-r1
+      - exp-mysql80-m
+      - exp-mysql80-r1
+      - exp-mysql84
+      - node-exporter
+    networks:
+      - dbi-net
+
+networks:
+  dbi-net:
+    driver: bridge
