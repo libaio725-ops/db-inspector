@@ -37,3 +37,16 @@ heartbeat:
   enabled: false
   textfile_path: "/var/lib/node_exporter/textfile_collector/db_inspector.prom"
   pushgateway_url: "${PUSHGATEWAY_URL:-}"
+
+pmm:
+  enabled: false
+  base_url: "${PMM_BASE_URL:-https://pmm.internal}"
+  auth_mode: "basic" # basic | bearer
+  user: "${PMM_USER:-admin}"
+  password_ref: "env:PMM_PASSWORD"
+  token_ref: "env:PMM_API_TOKEN"
+  verify_tls: false
+  timeout_sec: 5
+  lookback_hours: 12
+  top_n_queries: 3
+  always_enrich_qan: false

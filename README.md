@@ -7,6 +7,7 @@
 ## 文档索引
 
 - 📐 [一期架构设计方案（MySQL MVP · 复用现有 Prometheus）](docs/design/v1-mysql-mvp.md)
+- 📐 [二期设计方案（核心 MySQL 按需接入 PMM 3 QAN）](docs/design/v2-pmm3-qan.md)
 
 ## 核心设计特点
 
@@ -19,7 +20,7 @@
 
 - [x] **Phase 0**：架构评审与一期 MVP 设计定稿（[设计文档](docs/design/v1-mysql-mvp.md)）
 - [x] **Phase 1**：MySQL 每日巡检 MVP 代码落地（Prometheus 批量采集 + 只读轻量直连 + 运维 MySQL 基线 + 群推送、Nginx HTML 归档、连续未恢复追踪与 5.7 安全离线自增扫描）
-- [ ] **Phase 2**：核心 MySQL 按需接入 PMM 3（QAN）并与巡检报告联动
+- [x] **Phase 2**：核心 MySQL 按需接入 PMM 3（QAN）并与巡检报告联动（[设计文档](docs/design/v2-pmm3-qan.md)）
 - [ ] **Phase 3**：扩展 TiDB / Oracle / 云上 RDS 与 Drainer / OGG / DTS 同步链路插件
 
 ## 快速开始

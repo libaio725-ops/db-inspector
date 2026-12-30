@@ -279,6 +279,34 @@
 {% endif %}{% if f.details.get('last_sql_error') %}Last_SQL_Error: {{ f.details.last_sql_error }}{% endif %}</pre>
               </details>
               {% endif %}
+
+              {% if f.details.get('qan_top_queries') %}
+              <details class="inline-detail" open>
+                <summary>展开 PMM 3 QAN Top 慢 SQL 指纹（{{ f.details.qan_top_queries|length }}）</summary>
+                <table class="sub-table">
+                  <thead>
+                    <tr>
+                      <th>query_id</th>
+                      <th>执行次数</th>
+                      <th>总耗时(s)</th>
+                      <th>平均(ms)</th>
+                      <th>SQL 指纹</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {% for q in f.details.qan_top_queries %}
+                    <tr>
+                      <td><code>{{ q.query_id }}</code></td>
+                      <td>{{ q.num_queries }}</td>
+                      <td>{{ q.query_time_sum_sec }}</td>
+                      <td>{{ q.query_time_avg_ms }}</td>
+                      <td><code>{{ q.fingerprint }}</code></td>
+                    </tr>
+                    {% endfor %}
+                  </tbody>
+                </table>
+              </details>
+              {% endif %}
             </td>
           </tr>
           {% endfor %}

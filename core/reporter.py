@@ -13,15 +13,25 @@ from core.models import CATEGORY_LABELS, EvaluationReport, Finding, Instance
 _TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 
 
-def build_pmm_qan_url(inst: Instance | None, settings: dict[str, Any]) -> str:
+def build_pmm_qan_url(
+    inst: Instance | None,
+    settings: dict[str, Any],
+    start_at: Any = None,
+    end_at: Any = None,
+) -> str:
     """Build PMM 3 QAN deep link if instance has pmm_service_name configured."""
     if inst is None or not inst.pmm_service_name:
         return ""
     report_cfg = settings.get("report") or {}
-    pmm_base = str(report_cfg.get("pmm_base_url", "")).rstrip("/")
+    pmm_cfg = settings.get("pmm") or {}
+    pmm_base = str(pmm_cfg.get("base_url") or report_cfg.get("pmm_base_url") or "").rstrip("/")
     if not pmm_base:
         return ""
     service = quote(inst.pmm_service_name, safe="")
+    if start_at is not None and end_at is not None:
+        from_ms = int(start_at.timestamp() * 1000)
+        to_ms = int(end_at.timestamp() * 1000)
+        return f"{pmm_base}/graph/d/pmm-qan/pmm-query-analytics?var-service_name={service}&from={from_ms}&to={to_ms}"
     return f"{pmm_base}/graph/d/pmm-qan/pmm-query-analytics?var-service_name={service}&from=now-12h&to=now"
 
 
@@ -29,9 +39,16 @@ def get_qan_link_for_finding(
     finding: Finding,
     instances_by_id: dict[str, Instance],
     settings: dict[str, Any],
+    start_at: Any = None,
+    end_at: Any = None,
 ) -> str:
     if finding.details.get("attach_qan_link") or finding.category == "slow":
-        return build_pmm_qan_url(instances_by_id.get(finding.instance_id), settings)
+        return build_pmm_qan_url(
+            instances_by_id.get(finding.instance_id),
+            settings,
+            start_at=start_at,
+            end_at=end_at,
+        )
     return ""
 
 
@@ -43,12 +60,16 @@ def _format_chat_summary_cell(
     finding: Finding,
     instances_by_id: dict[str, Instance],
     settings: dict[str, Any],
+    start_at: Any = None,
+    end_at: Any = None,
 ) -> str:
     text = finding.summary.replace("|", "\\|").replace("\n", " ")
     consec = int(finding.details.get("consecutive_runs") or 0)
     if consec >= 2:
         text = f"{text} `[连续 {consec} 次未恢复]`"
-    qan_url = get_qan_link_for_finding(finding, instances_by_id, settings)
+    qan_url = get_qan_link_for_finding(
+        finding, instances_by_id, settings, start_at=start_at, end_at=end_at
+    )
     if qan_url:
         text = f"{text} [PMM QAN]({qan_url})"
     return text
@@ -89,6 +110,14 @@ def render_markdown_summary(
     elif report.report_path:
         lines.append(f"- **完整 HTML 报告**：`{report.report_path}`")
 
+    use_exact_window = bool((settings.get("pmm") or {}).get("enabled", False))
+    qan_end = report.started_at if use_exact_window else None
+    qan_start = None
+    if use_exact_window:
+        from datetime import timedelta
+        lookback_h = float((settings.get("pmm") or {}).get("lookback_hours", 12))
+        qan_start = report.started_at - timedelta(hours=lookback_h)
+
     p0_list = report.p0_findings
     if p0_list:
         lines.extend(
@@ -100,7 +129,7 @@ def render_markdown_summary(
             ]
         )
         for f in p0_list:
-            detail = _format_chat_summary_cell(f, instances_by_id, settings)
+            detail = _format_chat_summary_cell(f, instances_by_id, settings, start_at=qan_start, end_at=qan_end)
             lines.append(f"| `{f.instance_id}` | {f.biz or '-'} | {_category_label(f.category)} | {detail} |")
 
     p1_list = report.p1_findings
@@ -114,7 +143,7 @@ def render_markdown_summary(
             ]
         )
         for f in p1_list[:max_p1]:
-            detail = _format_chat_summary_cell(f, instances_by_id, settings)
+            detail = _format_chat_summary_cell(f, instances_by_id, settings, start_at=qan_start, end_at=qan_end)
             lines.append(f"| `{f.instance_id}` | {f.biz or '-'} | {_category_label(f.category)} | {detail} |")
         if len(p1_list) > max_p1:
             overflow = len(p1_list) - max_p1
@@ -154,11 +183,21 @@ def write_html_report(
     )
     template = env.get_template("report.html.j2")
 
+    use_exact_window = bool((settings.get("pmm") or {}).get("enabled", False))
+    qan_end = report.started_at if use_exact_window else None
+    qan_start = None
+    if use_exact_window:
+        from datetime import timedelta
+        lookback_h = float((settings.get("pmm") or {}).get("lookback_hours", 12))
+        qan_start = report.started_at - timedelta(hours=lookback_h)
+
     finding_rows = [
         {
             "finding": f,
             "category_label": _category_label(f.category),
-            "qan_url": get_qan_link_for_finding(f, instances_by_id, settings),
+            "qan_url": get_qan_link_for_finding(
+                f, instances_by_id, settings, start_at=qan_start, end_at=qan_end
+            ),
         }
         for f in report.findings
     ]

@@ -178,6 +178,11 @@ def run(argv: list[str] | None = None) -> int:
             )
             context.raw_findings.extend(direct_collector.collect(context))
 
+        # Phase 2: on-demand PMM 3 QAN reconciliation, safety guard & slow SQL enrichment
+        if not args.mock:
+            from collectors.pmm_qan import run_pmm_enrichment
+            context.raw_findings.extend(run_pmm_enrichment(context))
+
     finished_at = datetime.now()
     report = evaluate_inspection(context, store=store, finished_at=finished_at)
     report.report_url = compute_report_url(report, settings)
