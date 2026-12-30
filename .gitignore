@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+
+# Local environment & secrets (never commit credentials or production inventories with secrets)
+.env
+.env.*
+*.local.yaml
+*.local.yml
+
+# Runtime outputs & archives
+reports/
+data/
+logs/
+*.log
+*.db
+*.sqlite3
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
