@@ -32,14 +32,13 @@ class SyncLinksCollector(BaseCollector):
         if self._prom_client is not None:
             return self._prom_client
         prom_cfg = context.settings.get("prometheus") or {}
-        base_url = str(prom_cfg.get("base_url") or "").strip()
-        if not base_url:
+        pmm_cfg = context.settings.get("pmm") or {}
+        if not str(prom_cfg.get("base_url") or "").strip() and not (
+            str(prom_cfg.get("mode", "")).strip().lower() == "pmm"
+            and str(pmm_cfg.get("base_url") or "").strip()
+        ):
             return None
-        return PrometheusClient(
-            base_url=base_url,
-            timeout_sec=int(prom_cfg.get("timeout_sec", 10)),
-            bearer_token=resolve_secret(prom_cfg.get("bearer_token_ref")),
-        )
+        return PrometheusClient.from_settings(context.settings)
 
     def _eval_lag(
         self,

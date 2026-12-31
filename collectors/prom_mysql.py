@@ -90,7 +90,7 @@ def _pick_severity(
 
 
 class PrometheusClient:
-    """Minimal Prometheus HTTP Instant Query client (/api/v1/query)."""
+    """Minimal Prometheus/VictoriaMetrics HTTP Instant Query client (/api/v1/query)."""
 
     def __init__(
         self,
@@ -98,21 +98,84 @@ class PrometheusClient:
         timeout_sec: int = 10,
         bearer_token: str = "",
         session: requests.Session | None = None,
+        auth_mode: str = "bearer",
+        user: str = "",
+        password: str = "",
+        verify_tls: bool = True,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.timeout_sec = timeout_sec
         self.bearer_token = bearer_token
+        self.auth_mode = str(auth_mode or "bearer").strip().lower()
+        self.user = user
+        self.password = password
+        self.verify_tls = verify_tls
         self.session = session or requests.Session()
+        if not self.verify_tls:
+            import urllib3
+            urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+    @classmethod
+    def from_settings(cls, settings: dict[str, Any]) -> PrometheusClient:
+        """Build a client supporting both standalone Prometheus and pure PMM modes."""
+        prom_cfg = settings.get("prometheus") or {}
+        pmm_cfg = settings.get("pmm") or {}
+        mode = str(prom_cfg.get("mode", "standalone")).strip().lower()
+
+        if mode == "pmm":
+            raw_prom_url = str(prom_cfg.get("base_url") or "").strip()
+            raw_pmm_url = str(pmm_cfg.get("base_url") or "").strip()
+            if raw_prom_url and raw_prom_url != "http://127.0.0.1:9090":
+                base_url = raw_prom_url
+            elif raw_pmm_url:
+                base_url = f"{raw_pmm_url.rstrip('/')}/prometheus"
+            else:
+                base_url = raw_prom_url or "http://127.0.0.1:9090"
+
+            auth_mode = str(prom_cfg.get("auth_mode") or pmm_cfg.get("auth_mode") or "basic").strip().lower()
+            user = str(prom_cfg.get("user") if prom_cfg.get("user") is not None else pmm_cfg.get("user", "admin"))
+            password_ref = prom_cfg.get("password_ref") or pmm_cfg.get("password_ref")
+            token_ref = prom_cfg.get("bearer_token_ref") or pmm_cfg.get("token_ref")
+            verify_tls = bool(
+                prom_cfg["verify_tls"]
+                if "verify_tls" in prom_cfg
+                else pmm_cfg.get("verify_tls", False)
+            )
+            return cls(
+                base_url=base_url,
+                timeout_sec=int(prom_cfg.get("timeout_sec", pmm_cfg.get("timeout_sec", 10))),
+                bearer_token=resolve_secret(token_ref),
+                auth_mode=auth_mode,
+                user=user,
+                password=resolve_secret(password_ref),
+                verify_tls=verify_tls,
+            )
+
+        auth_mode = str(prom_cfg.get("auth_mode", "bearer")).strip().lower()
+        return cls(
+            base_url=str(prom_cfg.get("base_url", "http://127.0.0.1:9090")),
+            timeout_sec=int(prom_cfg.get("timeout_sec", 10)),
+            bearer_token=resolve_secret(prom_cfg.get("bearer_token_ref")),
+            auth_mode=auth_mode,
+            user=str(prom_cfg.get("user", "")),
+            password=resolve_secret(prom_cfg.get("password_ref")),
+            verify_tls=bool(prom_cfg.get("verify_tls", True)),
+        )
 
     def instant_query(self, promql: str) -> list[dict[str, Any]]:
         headers: dict[str, str] = {}
-        if self.bearer_token:
+        auth: tuple[str, str] | None = None
+        if self.auth_mode == "basic" and self.user:
+            auth = (self.user, self.password)
+        elif self.bearer_token:
             headers["Authorization"] = f"Bearer {self.bearer_token}"
         url = f"{self.base_url}/api/v1/query"
         resp = self.session.get(
             url,
             params={"query": promql},
             headers=headers,
+            auth=auth,
+            verify=self.verify_tls,
             timeout=self.timeout_sec,
         )
         resp.raise_for_status()
@@ -125,7 +188,7 @@ class PrometheusClient:
 
 
 class PromMySQLCollector(BaseCollector):
-    """Collects ~85% of MySQL & host health metrics via batch Prometheus Instant Queries."""
+    """Collects ~85% of MySQL & host health metrics via batch Prometheus/PMM Instant Queries."""
 
     def __init__(self, client: PrometheusClient | None = None) -> None:
         self._client = client
@@ -133,19 +196,39 @@ class PromMySQLCollector(BaseCollector):
     def _get_client(self, context: InspectContext) -> PrometheusClient:
         if self._client is not None:
             return self._client
+        return PrometheusClient.from_settings(context.settings)
+
+    @staticmethod
+    def _resolve_match_labels(context: InspectContext) -> tuple[str, str, str]:
         prom_cfg = context.settings.get("prometheus") or {}
-        token = resolve_secret(prom_cfg.get("bearer_token_ref"))
-        return PrometheusClient(
-            base_url=str(prom_cfg.get("base_url", "http://127.0.0.1:9090")),
-            timeout_sec=int(prom_cfg.get("timeout_sec", 10)),
-            bearer_token=token,
-        )
+        mode = str(prom_cfg.get("mode", "standalone")).strip().lower()
+        if mode == "pmm":
+            mysql_label = str(prom_cfg.get("mysql_match_label") or "service_name").strip()
+            node_label = str(prom_cfg.get("node_match_label") or "node_name").strip()
+        else:
+            mysql_label = str(prom_cfg.get("mysql_match_label") or "instance").strip()
+            node_label = str(prom_cfg.get("node_match_label") or "instance").strip()
+        return mode, mysql_label, node_label
+
+    @staticmethod
+    def _inst_mysql_key(inst: Instance, mode: str) -> str:
+        if mode == "pmm":
+            return inst.pmm_service_name or inst.prom_mysql_instance
+        return inst.prom_mysql_instance
+
+    @staticmethod
+    def _inst_node_key(inst: Instance, mode: str) -> str:
+        if mode == "pmm":
+            return str(inst.extra.get("pmm_node_name") or inst.prom_node_instance)
+        return inst.prom_node_instance
 
     def _reconcile_mysql_up(
         self,
         client: PrometheusClient,
         context: InspectContext,
         mysql_targets: list[Instance],
+        mode: str = "standalone",
+        mysql_label: str = "instance",
     ) -> list[Finding]:
         findings: list[Finding] = []
         try:
@@ -168,13 +251,16 @@ class PromMySQLCollector(BaseCollector):
 
         up_by_label: dict[str, float] = {}
         for sample in samples:
-            inst_label = str((sample.get("metric") or {}).get("instance", "")).strip()
+            metric = sample.get("metric") or {}
+            inst_label = str(metric.get(mysql_label) or "").strip()
             val = _extract_float(sample)
             if inst_label and val is not None:
-                up_by_label[inst_label] = val
+                # Deduplicate PMM multi-resolution (_hr/_mr/_lr) series: healthy if any active scraper reports 1
+                prev = up_by_label.get(inst_label)
+                up_by_label[inst_label] = val if prev is None else max(prev, val)
 
         for inst in mysql_targets:
-            label = inst.prom_mysql_instance
+            label = self._inst_mysql_key(inst, mode)
             if label not in up_by_label:
                 if inst.id not in context.reconciliation.missing_in_prom:
                     context.reconciliation.missing_in_prom.append(inst.id)
@@ -198,7 +284,7 @@ class PromMySQLCollector(BaseCollector):
 
         if not context.is_partial_filter:
             all_known_labels = {
-                inst.prom_mysql_instance
+                self._inst_mysql_key(inst, mode)
                 for inst in context.all_instances
                 if inst.engine == "mysql"
             }
@@ -343,13 +429,16 @@ class PromMySQLCollector(BaseCollector):
             return []
 
         client = self._get_client(context)
-        findings = self._reconcile_mysql_up(client, context, mysql_targets)
+        mode, mysql_label, node_label = self._resolve_match_labels(context)
+        findings = self._reconcile_mysql_up(
+            client, context, mysql_targets, mode=mode, mysql_label=mysql_label
+        )
 
         mysql_label_map: dict[str, list[Instance]] = {}
         node_label_map: dict[str, list[Instance]] = {}
         for inst in mysql_targets:
-            mysql_label_map.setdefault(inst.prom_mysql_instance, []).append(inst)
-            node_label_map.setdefault(inst.prom_node_instance, []).append(inst)
+            mysql_label_map.setdefault(self._inst_mysql_key(inst, mode), []).append(inst)
+            node_label_map.setdefault(self._inst_node_key(inst, mode), []).append(inst)
 
         sync_links_by_target = context.sync_links_by_target
         disk_usage_cache: dict[tuple[str, str], float] = {}
@@ -383,9 +472,10 @@ class PromMySQLCollector(BaseCollector):
             if not samples:
                 continue
 
+            match_key = node_label if rule.target == "node" else mysql_label
             grouped: dict[str, list[dict[str, Any]]] = {}
             for sample in samples:
-                label = str((sample.get("metric") or {}).get("instance", "")).strip()
+                label = str((sample.get("metric") or {}).get(match_key, "")).strip()
                 if label:
                     grouped.setdefault(label, []).append(sample)
 

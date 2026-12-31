@@ -156,7 +156,7 @@ rules:
     category: host
     title: "近 12h 主机 CPU 峰值"
     target: node
-    promql: 'max_over_time((100 - avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)[12h:1m])'
+    promql: 'max_over_time((100 - avg by (instance, node_name) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100)[12h:1m])'
     mode: threshold
     op: ">"
     p1: 90

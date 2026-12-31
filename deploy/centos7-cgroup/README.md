@@ -58,3 +58,45 @@ instances:
     prom_node_instance: "10.10.1.11:9100"
     systemd_unit: "mysqld@3306.service"
 ```
+
+## 4. 纯 PMM 模式接入（可选）
+
+如果环境中**只有 PMM** 而没有独立 Prometheus / `node_exporter` textfile 目录，可直接以 HTTP 模式启动导出脚本并注册为 PMM external exporter：
+
+```bash
+# 1. 启动零依赖 HTTP /metrics 服务（默认仅监听本机回环地址）
+python3 /opt/db-inspector/scripts/mysql_cgroup_exporter.py \
+  --units mysqld@3306.service --listen-addr 127.0.0.1:9205
+
+# 2. 注册到 PMM Agent，自动附带 node_name 标签并写入 PMM VictoriaMetrics
+pmm-admin add external \
+  --service-name=order-mysql-01-cgroup \
+  --listen-port=9205 \
+  --metrics-path=/metrics \
+  --scheme=http
+```
+
+并在 `settings.local.yaml` 与 `instances.local.yaml` 中切换为纯 PMM 模式：
+
+```yaml
+# settings.local.yaml
+prometheus:
+  mode: "pmm" # 自动复用 <pmm.base_url>/prometheus，并按 service_name / node_name 匹配
+pmm:
+  enabled: true
+  base_url: "https://pmm.internal"
+  auth_mode: "basic"
+  user: "admin"
+  password_ref: "env:PMM_PASSWORD"
+  verify_tls: false
+
+# instances.local.yaml
+instances:
+  - id: order-mysql-01-m
+    host: 10.10.1.11
+    port: 3306
+    pmm_service_name: "order-mysql-01-m"
+    pmm_node_name: "db-host-01"
+    systemd_unit: "mysqld@3306.service"
+```
+

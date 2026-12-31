@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Zero-dependency MySQL systemd cgroup v1 (CentOS 7) / v2 textfile collector.
+"""Zero-dependency MySQL systemd cgroup v1 (CentOS 7) / v2 metrics exporter.
 
 Compatible with CentOS 7 Python 3.6+ (standard library only, no PEP 563/585 syntax).
-Exports CPU, Memory (working set + failcnt + OOM), and BlockIO metrics for
-node_exporter --collector.textfile.directory.
+Exports CPU, Memory (working set + failcnt + OOM), and BlockIO metrics for either:
+- node_exporter --collector.textfile.directory (default .prom atomic write), or
+- PMM external exporter / Prometheus scrape via optional --listen-addr HTTP /metrics.
 """
 
 import argparse
 import fnmatch
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
 import re
 import subprocess
@@ -550,9 +552,80 @@ def write_atomic(path: str, content: str) -> None:
     os.replace(tmp_path, path)
 
 
+def _parse_listen_addr(addr: str) -> Tuple[str, int]:
+    raw = addr.strip()
+    if raw.startswith("[") and "]:" in raw:
+        host_part, port_part = raw[1:].rsplit("]:", 1)
+    elif ":" in raw:
+        host_part, port_part = raw.rsplit(":", 1)
+    else:
+        raise ValueError("Invalid --listen-addr '{}', expected host:port (e.g. 127.0.0.1:9205)".format(addr))
+    host = host_part.strip() or "0.0.0.0"
+    port = int(port_part.strip())
+    if port <= 0 or port > 65535:
+        raise ValueError("Invalid port {} in --listen-addr '{}'".format(port, addr))
+    return host, port
+
+
+def _serve_http(
+    listen_addr: str,
+    units: Optional[List[str]],
+    unit_glob: str,
+    cgroup_root: str,
+    sys_block_dir: str,
+    dmesg_file: Optional[str],
+    overrides: Dict[str, str],
+) -> None:
+    host, port = _parse_listen_addr(listen_addr)
+
+    class _MetricsHandler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:  # noqa: N802
+            path = self.path.split("?", 1)[0]
+            if path == "/metrics":
+                samples = collect_metrics(
+                    units=units,
+                    unit_glob=unit_glob,
+                    cgroup_root=cgroup_root,
+                    sys_block_dir=sys_block_dir,
+                    dmesg_file=dmesg_file,
+                    cgroup_overrides=overrides,
+                )
+                body = format_prometheus_text(samples).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif path == "/healthz":
+                body = b"ok\n"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                body = b"not found\n"
+                self.send_response(404)
+                self.send_header("Content-Type", "text/plain; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        def log_message(self, format: str, *args) -> None:  # noqa: A002
+            return
+
+    server = HTTPServer((host, port), _MetricsHandler)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
 def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Export MySQL systemd cgroup v1 (CentOS 7) / v2 metrics for node_exporter textfile collector."
+        description="Export MySQL systemd cgroup v1 (CentOS 7) / v2 metrics for node_exporter textfile or PMM external scrape."
     )
     parser.add_argument("--units", default="", help="Comma-separated systemd unit names (e.g. mysqld.service).")
     parser.add_argument("--unit-glob", default="mysqld*.service", help="Auto-discovery glob under system.slice/.")
@@ -570,6 +643,11 @@ def _parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         default="/var/lib/node_exporter/textfile_collector/mysql_cgroup.prom",
         help="Output .prom file path ('-' for stdout).",
     )
+    parser.add_argument(
+        "--listen-addr",
+        default="",
+        help="Optional HTTP listen address (e.g. 127.0.0.1:9205) to serve /metrics for PMM external exporter.",
+    )
     return parser.parse_args(argv)
 
 
@@ -581,6 +659,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         if "=" in item:
             k, v = item.split("=", 1)
             overrides[k.strip()] = v.strip()
+
+    if args.listen_addr:
+        _serve_http(
+            listen_addr=args.listen_addr,
+            units=units,
+            unit_glob=args.unit_glob,
+            cgroup_root=args.cgroup_root,
+            sys_block_dir=args.sys_block_dir,
+            dmesg_file=args.dmesg_file,
+            overrides=overrides,
+        )
+        return 0
 
     samples = collect_metrics(
         units=units,

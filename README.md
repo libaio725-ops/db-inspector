@@ -68,3 +68,33 @@ python3 -m venv .venv
    .venv/bin/python inspect_run.py --dry-run
    ```
 
+### 3. 数据源双模式：独立 Prometheus / 纯 PMM
+
+默认 `prometheus.mode: "standalone"` 对接独立 Prometheus（按 `instance` 标签匹配）。若现场仅部署了 Percona PMM（PMM 2/3），无需另建 Prometheus，直接切换到 `mode: "pmm"` 即可复用 PMM 内置 VictoriaMetrics（`<pmm.base_url>/prometheus`）并自动按 `service_name` / `node_name` 匹配指标、去重 `_hr`/`_mr`/`_lr` 多精度序列：
+
+```yaml
+# config/settings.local.yaml
+prometheus:
+  mode: "pmm" # standalone | pmm
+  # base_url 留空或保持默认时自动推导为 <pmm.base_url>/prometheus
+pmm:
+  enabled: true
+  base_url: "https://pmm.internal"
+  auth_mode: "basic" # basic | bearer
+  user: "admin"
+  password_ref: "env:PMM_PASSWORD"
+  verify_tls: false
+```
+
+```yaml
+# config/instances.local.yaml（纯 PMM 模式下填写 pmm_service_name / pmm_node_name）
+instances:
+  - id: pay-mysql80-m
+    host: 10.10.1.21
+    port: 3306
+    pmm_service_name: "pay-mysql80-m"
+    pmm_node_name: "db-host-21"
+    systemd_unit: "mysqld@3306.service"
+```
+
+
