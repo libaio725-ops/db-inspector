@@ -173,3 +173,102 @@ rules:
     p1: 85
     unit: "%"
     summary_template: "近 12h 主机磁盘 IO Util 峰值 {value:.1f}%"
+
+  # --- MySQL systemd cgroup v1 (CentOS 7) / v2 资源配额与 OOM 监控 ---
+  - name: cgroup_oom_kill_12h
+    category: cgroup
+    title: "近 12h MySQL cgroup OOMKill"
+    target: node
+    match_unit: true
+    promql: 'increase(mysql_cgroup_oom_kills_total[12h]) > 0 or mysql_cgroup_memory_under_oom == 1'
+    mode: boolean_match
+    severity: P0
+    summary_template: "MySQL cgroup `{systemd_unit}` 触发 OOM / OOMKill"
+
+  - name: cgroup_memory_working_set_peak_12h
+    category: cgroup
+    title: "近 12h cgroup 有效内存峰值"
+    target: node
+    match_unit: true
+    promql: 'max_over_time((mysql_cgroup_memory_working_set_bytes / (mysql_cgroup_memory_limit_bytes > 0) * 100)[12h:1m])'
+    mode: threshold
+    op: ">"
+    p1: 85
+    p0: 92
+    unit: "%"
+    summary_template: "cgroup `{systemd_unit}` 近 12h 有效内存（剔除 page cache）峰值 {value:.1f}%"
+
+  - name: cgroup_memory_failcnt_12h
+    category: cgroup
+    title: "近 12h cgroup 内存触顶次数"
+    target: node
+    match_unit: true
+    promql: 'increase(mysql_cgroup_memory_failcnt_total[12h])'
+    mode: threshold
+    op: ">"
+    p1: 10
+    unit: "次"
+    summary_template: "cgroup `{systemd_unit}` 近 12h 触及 MemoryLimit 回收 {value:.0f} 次"
+
+  - name: cgroup_cpu_quota_peak_12h
+    category: cgroup
+    title: "近 12h cgroup CPU 配额使用率峰值"
+    target: node
+    match_unit: true
+    promql: 'max_over_time((rate(mysql_cgroup_cpu_usage_seconds_total[5m]) / (mysql_cgroup_cpu_quota_cores > 0) * 100)[12h:1m])'
+    mode: threshold
+    op: ">"
+    p1: 85
+    p0: 95
+    unit: "%"
+    summary_template: "cgroup `{systemd_unit}` 近 12h CPU 配额使用率峰值 {value:.1f}%"
+
+  - name: cgroup_cpu_throttled_ratio_12h
+    category: cgroup
+    title: "近 12h cgroup CPU 限流比例"
+    target: node
+    match_unit: true
+    promql: 'increase(mysql_cgroup_cpu_throttled_periods_total[12h]) / clamp_min(increase(mysql_cgroup_cpu_periods_total[12h]), 1) * 100'
+    mode: threshold
+    op: ">"
+    p1: 10
+    p0: 25
+    unit: "%"
+    summary_template: "cgroup `{systemd_unit}` 近 12h CPU 被 CFS 限流比例 {value:.1f}%"
+
+  - name: cgroup_blkio_read_bw_peak_12h
+    category: cgroup
+    title: "近 12h cgroup 读带宽使用率峰值"
+    target: node
+    match_unit: true
+    promql: 'max_over_time((rate(mysql_cgroup_blkio_read_bytes_total[5m]) / (mysql_cgroup_blkio_read_bps_limit_bytes > 0) * 100)[12h:1m])'
+    mode: threshold
+    op: ">"
+    p1: 85
+    p0: 95
+    unit: "%"
+    summary_template: "cgroup `{systemd_unit}` 设备 `{device}` 近 12h 读带宽占配额峰值 {value:.1f}%"
+
+  - name: cgroup_blkio_write_bw_peak_12h
+    category: cgroup
+    title: "近 12h cgroup 写带宽使用率峰值"
+    target: node
+    match_unit: true
+    promql: 'max_over_time((rate(mysql_cgroup_blkio_write_bytes_total[5m]) / (mysql_cgroup_blkio_write_bps_limit_bytes > 0) * 100)[12h:1m])'
+    mode: threshold
+    op: ">"
+    p1: 85
+    p0: 95
+    unit: "%"
+    summary_template: "cgroup `{systemd_unit}` 设备 `{device}` 近 12h 写带宽占配额峰值 {value:.1f}%"
+
+  - name: mysql_recent_restart_12h
+    category: alive
+    title: "近 12h 实例发生重启"
+    target: mysql
+    promql: 'mysql_global_status_uptime'
+    mode: threshold
+    op: "<"
+    p1: 43200
+    unit: "s"
+    summary_template: "MySQL 近 12h 内发生过重启（当前 uptime {value:.0f}s）"

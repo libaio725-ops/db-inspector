@@ -97,7 +97,7 @@ def load_instances(path: Path) -> list[Instance]:
             "id", "engine", "version", "role", "semi_sync", "env", "biz",
             "host", "port", "prom_mysql_instance", "prom_instance", "prom_node_instance",
             "data_mount", "user", "credential_ref", "connect_timeout",
-            "read_timeout", "pmm_service_name", "silences",
+            "read_timeout", "pmm_service_name", "systemd_unit", "silences",
         }
         extra_inst = {k: v for k, v in item.items() if k not in known_inst_keys}
         prom_inst_lbl = item.get("prom_mysql_instance") or item.get("prom_instance") or f"{item['host']}:9104"
@@ -125,6 +125,7 @@ def load_instances(path: Path) -> list[Instance]:
                 connect_timeout=int(item.get("connect_timeout", defaults.get("connect_timeout", 3))),
                 read_timeout=int(item.get("read_timeout", defaults.get("read_timeout", 5))),
                 pmm_service_name=str(item.get("pmm_service_name", "")).strip(),
+                systemd_unit=str(item.get("systemd_unit", "")).strip(),
                 silences=silences,
                 extra=extra_inst,
             )
@@ -197,6 +198,7 @@ def load_rules(path: Path) -> list[PromRule]:
                 unit=str(item.get("unit", "")).strip(),
                 summary_template=str(item.get("summary_template", "")).strip(),
                 mount_filter=str(item.get("mount_filter", "")).strip(),
+                match_unit=bool(item.get("match_unit", False)),
                 only_roles=[str(r).strip() for r in (item.get("only_roles") or [])],
                 require_semi_sync=bool(item.get("require_semi_sync", False)),
                 use_sync_link_thresholds=bool(item.get("use_sync_link_thresholds", False)),

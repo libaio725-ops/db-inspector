@@ -1,0 +1,7 @@
+[Unit]
+Description=Export MySQL systemd cgroup v1/v2 metrics to node_exporter textfile directory
+After=local-fs.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/db-inspector/scripts/mysql_cgroup_exporter.py --unit-glob 'mysqld*.service' --output /var/lib/node_exporter/textfile_collector/mysql_cgroup.prom

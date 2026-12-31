@@ -9,6 +9,7 @@
 - 📐 [一期架构设计方案（MySQL MVP · 复用现有 Prometheus）](docs/design/v1-mysql-mvp.md)
 - 📐 [二期设计方案（核心 MySQL 按需接入 PMM 3 QAN）](docs/design/v2-pmm3-qan.md)
 - 📐 [三期设计方案（异构数据库与跨引擎同步链路扩展）](docs/design/v3-heterogeneous-and-synclinks.md)
+- 🧰 [CentOS 7 systemd cgroup v1/v2 采集部署指南（CPU/内存/IO/OOM）](deploy/centos7-cgroup/README.md)
 
 ## 核心设计特点
 

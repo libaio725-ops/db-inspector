@@ -18,6 +18,7 @@ CATEGORY_LABELS: dict[str, str] = {
     "innodb": "InnoDB",
     "slow": "慢查询趋势",
     "host": "主机资源",
+    "cgroup": "资源配额/OOM",
     "role": "角色漂移",
     "param": "参数基线/漂移",
     "trx": "长事务",
@@ -50,6 +51,7 @@ class Instance:
     connect_timeout: int = 3
     read_timeout: int = 5
     pmm_service_name: str = ""
+    systemd_unit: str = ""
     silences: list[SilenceRule] = field(default_factory=list)
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -82,6 +84,7 @@ class PromRule:
     unit: str = ""
     summary_template: str = ""
     mount_filter: str = ""
+    match_unit: bool = False
     only_roles: list[str] = field(default_factory=list)
     require_semi_sync: bool = False
     use_sync_link_thresholds: bool = False

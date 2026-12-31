@@ -238,6 +238,8 @@ class PromMySQLCollector(BaseCollector):
         value: float,
         mount: str = "",
         usage_pct: float | None = None,
+        unit_name: str = "",
+        device: str = "",
     ) -> str:
         # Handle PromQL predict_linear(... ) < 0 and usage > 0.5 where value is negative bytes.
         if rule.name == "disk_predict_full_7d":
@@ -259,6 +261,8 @@ class PromMySQLCollector(BaseCollector):
                     value_pct=value_pct,
                     mount=mount or "数据盘",
                     unit=rule.unit,
+                    systemd_unit=unit_name or "mysqld",
+                    device=device or "disk",
                 )
             except (KeyError, ValueError):
                 pass
@@ -278,6 +282,8 @@ class PromMySQLCollector(BaseCollector):
 
         metric = sample.get("metric") or {}
         mount = str(metric.get("mountpoint", ""))
+        unit_name = str(metric.get("unit", ""))
+        device = str(metric.get("device", ""))
         if rule.name == "disk_usage_pct" and mount:
             disk_usage_cache[(inst.id, mount)] = value
 
@@ -298,13 +304,19 @@ class PromMySQLCollector(BaseCollector):
                     cached_pct = pct
                     break
 
-        summary = self._format_summary(rule, value, mount=mount, usage_pct=cached_pct)
+        summary = self._format_summary(
+            rule, value, mount=mount, usage_pct=cached_pct, unit_name=unit_name, device=device
+        )
         details: dict[str, Any] = {
             "rule_title": rule.title,
             "prom_instance": str(metric.get("instance", "")),
         }
         if mount:
             details["mountpoint"] = mount
+        if unit_name:
+            details["systemd_unit"] = unit_name
+        if device:
+            details["device"] = device
         if p0 is not None:
             details["threshold_p0"] = p0
         if p1 is not None:
@@ -387,8 +399,27 @@ class PromMySQLCollector(BaseCollector):
                         continue
                     if rule.target == "mysql" and inst.id in context.down_instance_ids:
                         continue
+                    candidate_samples = label_samples
+                    if rule.match_unit:
+                        if inst.systemd_unit:
+                            candidate_samples = [
+                                s
+                                for s in label_samples
+                                if str((s.get("metric") or {}).get("unit", "")) == inst.systemd_unit
+                            ]
+                        else:
+                            distinct_units = {
+                                str((s.get("metric") or {}).get("unit", ""))
+                                for s in label_samples
+                                if str((s.get("metric") or {}).get("unit", ""))
+                            }
+                            if len(distinct_units) > 1:
+                                continue
+                    if not candidate_samples:
+                        continue
+
                     if rule.mount_filter == "data_mount":
-                        matched = match_longest_mount_sample(inst.data_mount, label_samples)
+                        matched = match_longest_mount_sample(inst.data_mount, candidate_samples)
                         if matched is not None:
                             finding = self._evaluate_rule_for_instance(
                                 rule, inst, matched, sync_links_by_target, disk_usage_cache
@@ -398,7 +429,7 @@ class PromMySQLCollector(BaseCollector):
                     else:
                         # For non-mount rules pick the worst (highest) numeric sample if multiple
                         best_finding: Finding | None = None
-                        for sample in label_samples:
+                        for sample in candidate_samples:
                             candidate = self._evaluate_rule_for_instance(
                                 rule, inst, sample, sync_links_by_target, disk_usage_cache
                             )

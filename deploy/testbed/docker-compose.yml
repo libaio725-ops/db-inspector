@@ -211,6 +211,9 @@ services:
       - "127.0.0.1:19100:9100"
     volumes:
       - /overlay:/data:ro
+      - ../../reports/textfile:/textfile:ro
+    command:
+      - "--collector.textfile.directory=/textfile"
     networks:
       - dbi-net
 

@@ -24,11 +24,21 @@ def _deduplicate_findings(findings: list[Finding]) -> list[Finding]:
     }
 
     deduped: list[Finding] = []
+    restarted_ids = {
+        f.instance_id
+        for f in findings
+        if f.rule_name == "mysql_recent_restart_12h"
+    }
     for f in findings:
         if f.rule_name == "repl_thread_stopped" and f.instance_id in has_rich_repl_error:
             continue
         if f.rule_name == "repl_error_detail" and f.instance_id in has_prom_repl_stop:
             f.details.setdefault("correlated_rules", []).append("repl_thread_stopped")
+        if f.rule_name == "cgroup_oom_kill_12h" and f.instance_id in restarted_ids:
+            if not f.details.get("correlated_restart"):
+                f.summary = f"{f.summary}（且实例近 12h 内发生过重启，高度确认为 OOMKill 导致）"
+                f.details["correlated_restart"] = True
+                f.details.setdefault("correlated_rules", []).append("mysql_recent_restart_12h")
         deduped.append(f)
     return deduped
 
